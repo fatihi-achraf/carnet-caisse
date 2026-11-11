@@ -239,6 +239,15 @@ button{cursor:pointer}
 .stp{display:flex;gap:8px;overflow-x:auto;padding-block:16px 2px;scrollbar-width:none}.stp::-webkit-scrollbar{display:none}
 .stp button{flex:none;min-height:44px;padding:0 16px;border:1.5px solid var(--line);border-radius:22px;background:var(--surface);color:var(--ink-2);font-weight:600;font-size:.88rem}
 .stp button[aria-pressed="true"]{background:var(--vente);border-color:var(--vente);color:var(--surface)}
+.dk4{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-block-start:10px}
+.dk{background:var(--surface-2);border:1px solid var(--line);border-radius:14px;padding:12px;min-width:0}
+.dk h3{margin:0;font-family:var(--f-display);font-weight:800;font-size:1rem}.dk small{color:var(--ink-2);font-size:.74rem}
+.dk .r{display:flex;justify-content:space-between;gap:8px;align-items:baseline;margin-block-start:6px;font-size:.84rem}.dk .r span{color:var(--ink-2)}
+.dk .r b{font-family:var(--f-mono);font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}.dk .r.m b{color:var(--ink-2)}
+.dk .r.net{border-top:1.5px solid var(--line);padding-top:8px;margin-block-start:8px;font-size:.92rem}.dk .r.net span{color:var(--ink);font-weight:700}.dk .r.net.g b{color:var(--ok)}.dk .r.net.bad b{color:var(--charge)}
+.dleg{display:flex;flex-wrap:wrap;gap:6px 14px;margin-block:8px;font-size:.8rem;color:var(--ink-2)}.dleg span{display:flex;gap:6px;align-items:center}.dleg i{width:12px;height:12px;border-radius:3px;flex:none}
+.ddon{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-block-start:10px}.dlist{list-style:none;margin:0;padding:0;flex:1;min-width:180px;display:flex;flex-direction:column;gap:6px}
+.dlist li{display:grid;grid-template-columns:14px 1fr auto auto;gap:8px;align-items:center;font-size:.84rem}.dlist li i{width:12px;height:12px;border-radius:3px}.dlist li b{font-family:var(--f-mono);font-weight:600}.dlist li small{color:var(--ink-2);min-width:34px;text-align:right}
 .stk{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-block-start:14px}
 .stk>div{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px;box-shadow:var(--shadow);min-width:0}
 .stk small{display:block;color:var(--ink-2);font-size:.74rem;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
@@ -643,6 +652,7 @@ button{cursor:pointer}
         <div class="lrow total"><span>Espèces totales de la semaine</span><b id="rEsp">0,00</b></div>
         <p class="hint">Espèces = ventes + règlements − charges payées en espèces, sans le fond de départ.</p>
         <div class="lrow minus" id="rRetRow" hidden><span>Déjà retiré du tiroir (clôtures de journée)</span><b id="rRet">0,00</b></div>
+        <p class="notice" id="prevWeekNote" hidden></p>
         <p class="notice" id="changedNote" hidden></p>
         <label class="field" style="margin-block-start:14px">
           <span>Note (facultatif)</span>
@@ -650,6 +660,7 @@ button{cursor:pointer}
         </label>
         <div class="actions">
           <button class="primary" id="closeBtn" type="button">Enregistrer la clôture</button>
+          <button class="ghost" id="reopenBtn" type="button" hidden>Rouvrir la semaine</button>
           <button class="ghost" id="copyBtn" type="button">Copier le rapport</button>
         </div>
         <div class="actions" id="exportWeek" hidden>
@@ -657,6 +668,7 @@ button{cursor:pointer}
           <button class="ghost" id="xlsxWeek" type="button">Télécharger en Excel</button>
         </div>
         <p class="hint" id="closeInfo"></p>
+        <label class="hint" id="autoPrevBox" style="display:flex;gap:10px;align-items:center;min-height:44px" hidden><input type="checkbox" id="autoPrev" style="width:22px;height:22px;flex:none"> Clôturer automatiquement la semaine précédente quand j’ouvre l’application (cash compté laissé vide)</label>
         <textarea class="reportBox" id="reportBox" readonly hidden aria-label="Rapport à copier"></textarea>
       </div>
 
@@ -712,11 +724,14 @@ button{cursor:pointer}
     </section>
 
     <section id="view-stats" role="tabpanel" aria-labelledby="tab-stats" hidden>
+      <div id="stDash"></div>
+      <details class="card" id="stOld" style="margin-block-start:14px"><summary>Statistiques détaillées (ventes par jour, heures, agents, charges…)</summary>
       <div class="stp" id="stPeriods" role="group" aria-label="Période">
         <button type="button" data-p="7">7 jours</button><button type="button" data-p="30">30 jours</button><button type="button" data-p="m">Ce mois</button><button type="button" data-p="pm">Mois dernier</button><button type="button" data-p="90">3 mois</button>
       </div>
       <p class="hint" id="stRange" style="margin-block-start:8px"></p>
       <div id="stBox"><p class="empty">Chargement…</p></div>
+    </details>
     </section>
     <section id="view-prods" role="tabpanel" aria-labelledby="tab-prods" hidden>
       <div class="stp" id="pdPeriods" role="group" aria-label="Période">
@@ -1075,6 +1090,7 @@ function makeLocalStore(){
       data.clotures[week]=Object.assign({},rec,{id:week});
       save();fire(cloL);return Promise.resolve();
     },
+    delCloture:function(week){delete data.clotures[week];save();fire(cloL);return Promise.resolve()},
     setFond:function(week,cents){
       data.clotures['fond-'+week]={kind:'fond',week:week,fond:cents,id:'fond-'+week};
       save();fire(cloL);return Promise.resolve();
@@ -1110,6 +1126,7 @@ function makeDbStore(db){
       return ops.doc(id).update(patch);
     },
     saveCloture:function(week,rec){return db.doc('clotures/'+week).set(rec)},
+    delCloture:function(week){return db.doc('clotures/'+week).delete()},
     setFond:function(week,cents){return db.doc('clotures/fond-'+week).set({kind:'fond',week:week,fond:cents})},
     closeDay:function(rec){return db.doc('clotures/day-'+rec.at).set(Object.assign({},rec,{kind:'day'})).then(function(){return rec})}
   };
@@ -1249,6 +1266,9 @@ function makeSheetStore(cfg){
       cache.clotures[week]=Object.assign({},rec,{id:week});
       L.clo.slice().forEach(fireClo);
     });
+  };
+  self.delCloture=function(week){
+    return call('delCloture',{week:week}).then(function(){delete cache.clotures[week];L.clo.slice().forEach(fireClo)});
   };
   self.closeDay=function(rec){
     return call('closeDay',{counted:rec.counted,date:rec.date,by:cfg.name||''}).then(function(j){
@@ -1561,6 +1581,43 @@ function renderCoffre(){
     return '<li><span><b>'+lbl[m.t]+'</b> · '+dShort(m.date)+' · '+pad(t.getHours())+':'+pad(t.getMinutes())+(m.label?'<small>'+esc(m.label)+'</small>':'')+'</span><b>'+(m.t==='out'?'− ':'')+fmt(m.cents)+(state.canClose?' <button type="button" class="mini" data-cofdel="'+esc(m.id)+'">Supprimer</button>':'')+'</b></li>';
   }).join('')+'</ul>':'';
 }
+var autoBusy=false,AUTO_KEY='carnet-caisse-autoprev';
+function prevWeekOf(){return addDays(weekStart(workDate()),-7)}
+function hasOlderClo(pw){return Object.keys(state.clotures||{}).some(function(k){return k<pw})}
+function renderWeekAids(){
+  var rb=$('reopenBtn'),rec=state.clotures[state.week];
+  rb.hidden=!(rec&&state.canClose);
+  if(rb.dataset.arm!=='1')rb.textContent='Rouvrir la semaine';
+  var pw=prevWeekOf(),n=$('prevWeekNote'),show=state.canClose&&isCurrent()&&!state.clotures[pw]&&hasOlderClo(pw)&&!autoBusy;
+  n.hidden=!show;
+  if(show){n.innerHTML='La semaine du '+rangeLabel(pw)+' n’est pas encore clôturée. <button type="button" id="goPrevWeek">Aller la clôturer</button> <button type="button" id="autoPrevNow">Clôturer maintenant</button>'}
+  var ab=$('autoPrevBox');ab.hidden=!state.canClose;
+  var on=false;try{on=localStorage.getItem(AUTO_KEY)==='1'}catch(e){}
+  $('autoPrev').checked=on;
+}
+/* clôture la semaine précédente toute seule : ouvre la semaine, laisse le cash compté vide, enregistre, puis revient à la semaine en cours */
+function closePrevWeek(){
+  var pw=prevWeekOf();
+  if(!store||!state.canClose||autoBusy||!isCurrent()||state.clotures[pw]||!state.ready)return;
+  autoBusy=true;var uw=state.userWeek;state.userWeek=true;
+  function done(msg){autoBusy=false;state.userWeek=uw;setWeek(weekStart(workDate()));if(msg)toast(msg)}
+  setWeek(pw);
+  var tries=0,iv=setInterval(function(){
+    tries++;
+    if(state.week!==pw){clearInterval(iv);autoBusy=false;state.userWeek=uw;return}
+    if(state.ops!==null){
+      clearInterval(iv);
+      if(!state.ops.length){done('La semaine du '+rangeLabel(pw)+' est vide : rien à clôturer');return}
+      var c=calc();
+      if(c.fond==null){done('Le fond de départ de la semaine précédente manque : ouvre-la et enregistre-le d’abord');return}
+      $('closeBtn').click();
+      var t2=0,iv2=setInterval(function(){
+        t2++;
+        if(state.clotures[pw]||t2>40){clearInterval(iv2);done(state.clotures[pw]?'Semaine du '+rangeLabel(pw)+' clôturée':'La clôture n’a pas abouti : essaie à la main')}
+      },500);
+    }else if(tries>80){clearInterval(iv);done('Chargement trop long : réessaie')}
+  },300);
+}
 function renderCloture(){
   renderCoffre();
   var c=calc(),s=c.s,rec=state.clotures[state.week];
@@ -1612,6 +1669,7 @@ function renderCloture(){
   var info=$('closeInfo');
   if(rec&&rec.closedAt){var t=new Date(rec.closedAt);info.textContent='Clôture enregistrée le '+t.getDate()+' '+MONTHS[t.getMonth()]+' à '+pad(t.getHours())+':'+pad(t.getMinutes())+'.'}
   else info.textContent='Semaine pas encore clôturée. Les clôtures de journée se font dans « Caisse du jour ».';
+  renderWeekAids();
   // jour par jour
   var i,rows='',max=0,te=0;
   for(i=0;i<7;i++){var d0=s.byDay[addDays(state.week,i)];if(d0.v>max)max=d0.v}
@@ -2351,7 +2409,203 @@ function stBars(rows,cls,fmtv,extra){
     return '<div class="stb"><span class="nm">'+esc(r.name)+'</span><span class="vl">'+(fmtv?fmtv(r):fmt(r.v))+'</span><div class="tr '+(cls||'')+'"><u style="width:'+(max?Math.max(2,Math.round(r.v/max*100)):0)+'%"></u></div>'+(r.ex?'<span class="ex">'+r.ex+'</span>':'')+'</div>';
   }).join('')+'</div>';
 }
+/* ---------- tableau de bord des statistiques : CA, bénéfices, produits, graphiques, crédit ---------- */
+var D_PAL=['#1d3fa3','#1b7a4c','#b93a22','#8f5700','#7b3fa3','#2a7f9e'],D_OTHER='#8a93ad';
+function dRecs(){
+  var ops=state.wOps||state.stOps,ords=state.orders;
+  if(!ops||!ords)return null;
+  var R={sales:[],chg:[],sal:[],cr:[]};
+  ords.forEach(function(o){if(o.cancelled)return;R.sales.push({d:o.date,ca:o.total||0,cost:ordUnitCost(o),p:o.product||'Sans produit',q:o.qty||0,u:o.unit||''})});
+  ops.forEach(function(o){
+    if(o.cancelled)return;
+    if(o.type==='vente'){
+      if(!o.order)R.sales.push({d:o.date,ca:o.cents,cost:0,p:o.product||'Vente sans commande',q:0,u:''});
+      if(modeOf(o)==='credit')R.cr.push({d:o.date,v:o.cents,k:'a'});
+    }else if(o.type==='reglement'){
+      if(!(o.pend&&modeOf(o)==='virement'))R.cr.push({d:o.date,v:o.cents,k:'r'});
+    }else if(o.mode!=='coffre'){R.chg.push({d:o.date,v:o.cents})}
+  });
+  var pays=(state.staff&&state.staff.pays)||[];
+  pays.forEach(function(p){if(p.k==='salaire'&&!p.x&&!p.op)R.sal.push({d:p.d,v:(p.c||0)+(p.ded||0)})});
+  return R;
+}
+function dAgg(R,s,e){
+  var a={ca:0,cost:0,chg:0,sal:0,n:0,ac:0,rg:0};
+  R.sales.forEach(function(x){if(x.d>=s&&x.d<=e){a.ca+=x.ca;a.cost+=x.cost;a.n++}});
+  R.chg.forEach(function(x){if(x.d>=s&&x.d<=e)a.chg+=x.v});
+  R.sal.forEach(function(x){if(x.d>=s&&x.d<=e)a.sal+=x.v});
+  R.cr.forEach(function(x){if(x.d>=s&&x.d<=e){if(x.k==='a')a.ac+=x.v;else a.rg+=x.v}});
+  a.brut=a.ca-a.cost;a.net=a.brut-a.chg-a.sal;return a;
+}
+function dPeriod(k){
+  var t=todayStr();
+  if(k==='d')return {s:t,e:t,n:'Aujourd’hui',l:dShort(t)};
+  if(k==='w')return {s:weekStart(t),e:t,n:'Cette semaine',l:dShort(weekStart(t))+' – '+dShort(t)};
+  if(k==='15')return {s:addDays(t,-14),e:t,n:'15 jours',l:dShort(addDays(t,-14))+' – '+dShort(t)};
+  return {s:monthKey(t)+'-01',e:t,n:'Ce mois',l:dShort(monthKey(t)+'-01')+' – '+dShort(t)};
+}
+function dBuckets(g){
+  var t=todayStr(),b=[],i;
+  if(g==='d'){for(i=13;i>=0;i--){var d=addDays(t,-i);b.push({s:d,e:d,l:parseYmd(d).getUTCDate()+'/'+(parseYmd(d).getUTCMonth()+1),t:DAYS_LONG[dayIdx(d)]+' '+dShort(d)})}}
+  else if(g==='w'){for(i=7;i>=0;i--){var ws=addDays(weekStart(t),-7*i),we=addDays(ws,6);b.push({s:ws,e:we>t?t:we,l:parseYmd(ws).getUTCDate()+'/'+(parseYmd(ws).getUTCMonth()+1),t:'Semaine du '+dShort(ws)})}}
+  else{
+    var mk=monthKey(t),p=mk.split('-').map(Number);
+    for(i=11;i>=0;i--){
+      var dt=new Date(Date.UTC(p[0],p[1]-1-i,1)),key=dt.getUTCFullYear()+'-'+pad(dt.getUTCMonth()+1),last=key+'-'+pad(daysInMonth(key));
+      b.push({s:key+'-01',e:last>t?t:last,l:MONTHS[dt.getUTCMonth()].replace('.',''),t:monthName(key)});
+    }
+  }
+  return b;
+}
+function dCompact(c){var v=c/100,a=Math.abs(v);if(a>=1e6)return (v/1e6).toFixed(1).replace('.',',')+'M';if(a>=1000)return (Math.round(v/100)/10).toString().replace('.',',')+'k';return String(Math.round(v))}
+function dStep(range){
+  var r=Math.max(range/100/4,1),p=Math.pow(10,Math.floor(Math.log10(r))),m=[1,2,2.5,5,10],i;
+  for(i=0;i<m.length;i++)if(m[i]*p>=r)return m[i]*p*100;
+  return 10*p*100;
+}
+function dChart(buckets,series,aria){
+  var n=buckets.length,k=series.length,bw=k>1?11:18,gw=k*bw+8,W=Math.max(300,n*gw+46),H=190,top=10,bot=24,left=40,ph=H-top-bot,mx=0,mn=0;
+  series.forEach(function(s){s.vals.forEach(function(v){if(v>mx)mx=v;if(v<mn)mn=v})});
+  if(!mx&&!mn)mx=10000;
+  var st=dStep(mx-mn);mx=Math.ceil(mx/st)*st;mn=Math.floor(mn/st)*st;
+  function y(v){return top+(mx-v)/(mx-mn)*ph}
+  var o='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;min-width:'+Math.min(W,560)+'px;height:auto;color:var(--ink-2)" role="img" aria-label="'+esc(aria)+'">',v;
+  for(v=mn;v<=mx+1;v+=st){o+='<line x1="'+left+'" x2="'+(W-4)+'" y1="'+y(v)+'" y2="'+y(v)+'" stroke="var(--line)" stroke-width="1"/><text x="'+(left-4)+'" y="'+(y(v)+3)+'" font-size="9" text-anchor="end" fill="currentColor">'+dCompact(v)+'</text>'}
+  o+='<line x1="'+left+'" x2="'+(W-4)+'" y1="'+y(0)+'" y2="'+y(0)+'" stroke="var(--ink-2)" stroke-width="1"/>';
+  buckets.forEach(function(b,i){
+    var x0=left+i*gw+4;
+    series.forEach(function(s,j){
+      var val=s.vals[i],yy=y(val),y0=y(0),h=Math.abs(yy-y0);
+      o+='<rect x="'+(x0+j*bw)+'" y="'+Math.min(yy,y0)+'" width="'+(bw-1)+'" height="'+Math.max(h,val?1:0)+'" rx="2" fill="'+s.color+'"><title>'+esc(b.t+' · '+s.name+' : '+fmtS(val)+' DH')+'</title></rect>';
+    });
+    o+='<text x="'+(x0+k*bw/2-0.5)+'" y="'+(H-8)+'" font-size="9" text-anchor="middle" fill="currentColor">'+esc(b.l)+'</text>';
+  });
+  return o+'</svg>';
+}
+function dStackChart(buckets,stacks,unit,aria){
+  var n=buckets.length,bw=20,gw=bw+10,W=Math.max(300,n*gw+46),H=190,top=10,bot=24,left=40,ph=H-top-bot,mx=0;
+  var tot=buckets.map(function(b,i){var t=0;stacks.forEach(function(s){t+=s.vals[i]});if(t>mx)mx=t;return t});
+  if(!mx)mx=10;
+  var st=dStep(mx*100)/100;mx=Math.ceil(mx/st)*st;
+  function y(v){return top+(mx-v)/mx*ph}
+  var o='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;min-width:'+Math.min(W,560)+'px;height:auto;color:var(--ink-2)" role="img" aria-label="'+esc(aria)+'">',v;
+  for(v=0;v<=mx+0.0001;v+=st){o+='<line x1="'+left+'" x2="'+(W-4)+'" y1="'+y(v)+'" y2="'+y(v)+'" stroke="var(--line)"/><text x="'+(left-4)+'" y="'+(y(v)+3)+'" font-size="9" text-anchor="end" fill="currentColor">'+(v>=1000?(Math.round(v/100)/10).toString().replace('.',',')+'k':nfq(Math.round(v*10)/10))+'</text>'}
+  buckets.forEach(function(b,i){
+    var x=left+i*gw+5,acc=0;
+    stacks.forEach(function(s){
+      var q=s.vals[i];if(!q)return;
+      var y1=y(acc+q),h=y(acc)-y1;
+      o+='<rect x="'+x+'" y="'+y1+'" width="'+bw+'" height="'+Math.max(h,1)+'" fill="'+s.color+'"><title>'+esc(b.t+' · '+s.name+' : '+nfq(Math.round(q*100)/100)+(unit?' '+unit:''))+'</title></rect>';
+      acc+=q;
+    });
+    o+='<text x="'+(x+bw/2)+'" y="'+(H-8)+'" font-size="9" text-anchor="middle" fill="currentColor">'+esc(b.l)+'</text>';
+  });
+  return o+'</svg>';
+}
+function dDonut(items,total){
+  var R=52,C=2*Math.PI*R,off=0,o='<svg viewBox="0 0 140 140" width="140" height="140" role="img" aria-label="Crédit en cours par client" style="flex:none"><circle cx="70" cy="70" r="'+R+'" fill="none" stroke="var(--line)" stroke-width="22"/>';
+  items.forEach(function(it){
+    var len=total?it.v/total*C:0;
+    o+='<circle cx="70" cy="70" r="'+R+'" fill="none" stroke="'+it.color+'" stroke-width="22" stroke-dasharray="'+len+' '+(C-len)+'" stroke-dashoffset="'+(-off)+'" transform="rotate(-90 70 70)"><title>'+esc(it.name+' : '+fmt(it.v)+' DH')+'</title></circle>';
+    off+=len;
+  });
+  return o+'<text x="70" y="66" text-anchor="middle" font-size="9" fill="var(--ink-2)">Crédit dû</text><text x="70" y="82" text-anchor="middle" font-size="13" font-weight="700" fill="var(--ink)">'+dCompact(total)+'</text></svg>';
+}
+function dLoadStaff(){
+  if(state.staff!==undefined||state.dStaffBusy||!store||!store.stockCall||!frOK())return;
+  state.dStaffBusy=true;
+  store.stockCall('staffSnap',{}).then(function(j){state.staff=j.staff;state.dStaffBusy=false;renderStats()},function(){state.dStaffBusy=false;state.staff=null;renderStats()});
+}
+function dLegend(items){return '<div class="dleg">'+items.map(function(i){return '<span><i style="background:'+i.color+'"></i>'+esc(i.name)+'</span>'}).join('')+'</div>'}
+function renderDash(){
+  var box=$('stDash');if(!box)return;
+  var R=dRecs();
+  if(!R){box.innerHTML='<div class="card"><h2>Statistiques</h2><p class="empty">Chargement des données…</p></div>';return}
+  var g=state.dGran||'w',per=state.dPer||'m',h='';
+  /* 1. chiffres clés */
+  h+='<div class="card"><h2>Chiffres clés</h2><div class="dk4">'+['d','w','15','m'].map(function(k){
+    var P=dPeriod(k),a=dAgg(R,P.s,P.e);
+    return '<div class="dk"><h3>'+P.n+'</h3><small>'+P.l+'</small>'
+      +'<div class="r"><span>Chiffre d’affaires</span><b>'+fmt(a.ca)+'</b></div>'
+      +'<div class="r"><span>Bénéfice brut</span><b>'+fmtS(a.brut)+'</b></div>'
+      +'<div class="r m"><span>− Charges</span><b>'+fmt(a.chg)+'</b></div>'
+      +'<div class="r m"><span>− Salaires</span><b>'+(state.staff===undefined?'…':fmt(a.sal))+'</b></div>'
+      +'<div class="r net '+(a.net>=0?'g':'bad')+'"><span>Bénéfice net</span><b>'+fmtS(a.net)+'</b></div></div>';
+  }).join('')+'</div><p class="hint" style="margin-block-start:10px">Chiffre d’affaires = commandes de la période (hors annulées) + ventes sans commande. Bénéfice brut = CA − coût de revient, sans charges ni salaires. Bénéfice net = brut − charges − salaires'+(state.staff===null?' (salaires indisponibles : connecte la Google Sheet)':'')+'. Montants en DH.</p></div>';
+  /* 2. par produit */
+  var P2=dPeriod(per),pm={},tq=0;
+  R.sales.forEach(function(x){if(x.d<P2.s||x.d>P2.e)return;var b=pm[x.p]||(pm[x.p]={name:x.p,q:0,ca:0,cost:0,n:0,u:x.u});b.q+=x.q;b.ca+=x.ca;b.cost+=x.cost;b.n++;if(!b.u&&x.u)b.u=x.u});
+  var pl=Object.keys(pm).map(function(k){return pm[k]}).sort(function(a,b){return (b.ca-b.cost)-(a.ca-a.cost)});
+  h+='<div class="card"><h2>Bénéfice et métrage par produit</h2><div class="stp" data-dper-bar>'+[['d','Aujourd’hui'],['w','Semaine'],['15','15 jours'],['m','Mois']].map(function(x){return '<button type="button" data-dper="'+x[0]+'" aria-pressed="'+(per===x[0])+'">'+x[1]+'</button>'}).join('')+'</div>'
+    +'<p class="hint" style="margin-block-start:6px">'+P2.n+' : '+P2.l+'</p>';
+  if(!pl.length)h+='<p class="empty">Aucune commande sur cette période.</p>';
+  else{
+    var tca=0,tbr=0;pl.forEach(function(b){tca+=b.ca;tbr+=b.ca-b.cost});
+    h+='<div class="xscroll"><table class="ptab"><thead><tr><th>Produit</th><th>Métrage</th><th>CA</th><th>Bénéf. brut</th><th>Marge</th></tr></thead><tbody>'+pl.map(function(b){
+      var pf=b.ca-b.cost;
+      return '<tr><td>'+esc(b.name)+'</td><td>'+(b.q?nfq(Math.round(b.q*100)/100)+(b.u?' '+esc(b.u):''):'—')+'</td><td>'+fmt(b.ca)+'</td><td class="'+(pf>=0?'g':'bad')+'">'+fmtS(pf)+'</td><td>'+(b.ca?Math.round(pf/b.ca*100)+' %':'—')+'</td></tr>';
+    }).join('')+'<tr class="tot"><td>Total</td><td></td><td>'+fmt(tca)+'</td><td>'+fmtS(tbr)+'</td><td>'+(tca?Math.round(tbr/tca*100)+' %':'—')+'</td></tr></tbody></table></div>';
+  }
+  h+='</div>';
+  /* 3. graphiques : même découpage pour les trois */
+  var bk=dBuckets(g),aggs=bk.map(function(b){return dAgg(R,b.s,b.e)});
+  var gl={d:'jour',w:'semaine',m:'mois'};
+  h+='<div class="card"><h2>Évolution</h2><div class="stp" data-dgran-bar>'+[['d','Jours'],['w','Semaines'],['m','Mois']].map(function(x){return '<button type="button" data-dgran="'+x[0]+'" aria-pressed="'+(g===x[0])+'">'+x[1]+'</button>'}).join('')+'</div>'
+    +'<p class="hint" style="margin-block-start:6px">'+(g==='d'?'14 derniers jours':g==='w'?'8 dernières semaines':'12 derniers mois')+'. Le dernier groupe est en cours.</p></div>';
+  var s1=[{name:'Chiffre d’affaires',color:'var(--vente)',vals:aggs.map(function(a){return a.ca})},{name:'Bénéfice net',color:'var(--ok)',vals:aggs.map(function(a){return a.net})}];
+  h+='<div class="card"><h2>CA et bénéfice par '+gl[g]+'</h2>'+dLegend(s1)+'<div class="xscroll">'+dChart(bk,s1,'CA et bénéfice net par '+gl[g])+'</div>'
+    +'<div class="xscroll"><table class="ptab"><thead><tr><th>'+(g==='d'?'Jour':g==='w'?'Semaine':'Mois')+'</th><th>CA</th><th>Brut</th><th>Charges + sal.</th><th>Net</th></tr></thead><tbody>'
+    +bk.map(function(b,i){var a=aggs[i];return '<tr><td>'+esc(b.t)+'</td><td>'+fmt(a.ca)+'</td><td>'+fmtS(a.brut)+'</td><td>'+fmt(a.chg+a.sal)+'</td><td class="'+(a.net>=0?'g':'bad')+'">'+fmtS(a.net)+'</td></tr>'}).reverse().join('')+'</tbody></table></div></div>';
+  /* métrage par produit */
+  var rng=bk[0].s+'|'+bk[bk.length-1].e,inR=R.sales.filter(function(x){return x.d>=bk[0].s&&x.d<=bk[bk.length-1].e&&x.q>0});
+  var uq={};inR.forEach(function(x){uq[x.u]=(uq[x.u]||0)+x.q});
+  var dom=Object.keys(uq).sort(function(a,b){return uq[b]-uq[a]})[0]||'';
+  var pf=state.dProd||'*',prodTot={};
+  inR.forEach(function(x){if(x.u===dom)prodTot[x.p]=(prodTot[x.p]||0)+x.q});
+  var plist=Object.keys(prodTot).sort(function(a,b){return prodTot[b]-prodTot[a]});
+  if(pf!=='*'&&plist.indexOf(pf)<0)pf='*';
+  var stacks=[],top5=plist.slice(0,5);
+  if(pf==='*'){
+    top5.forEach(function(p,i){stacks.push({name:p,color:D_PAL[i],vals:bk.map(function(){return 0})})});
+    if(plist.length>5)stacks.push({name:'Autres',color:D_OTHER,vals:bk.map(function(){return 0})});
+  }else stacks.push({name:pf,color:D_PAL[0],vals:bk.map(function(){return 0})});
+  inR.forEach(function(x){
+    if(x.u!==dom)return;
+    var bi=-1,i;for(i=0;i<bk.length;i++)if(x.d>=bk[i].s&&x.d<=bk[i].e){bi=i;break}
+    if(bi<0)return;
+    var si=-1;
+    if(pf==='*'){si=top5.indexOf(x.p);if(si<0)si=stacks.length-1}else if(x.p===pf)si=0;
+    if(si>=0)stacks[si].vals[bi]+=x.q;
+  });
+  h+='<div class="card"><h2>Métrage sorti par '+gl[g]+'</h2>';
+  if(!plist.length)h+='<p class="empty">Aucun métrage enregistré sur cette période.</p>';
+  else{
+    h+='<label class="field"><span>Produit</span><select id="dProd" class="sel" style="width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink)"><option value="*">Tous les produits (en '+esc(dom||'unités')+')</option>'+plist.map(function(p){return '<option value="'+esc(p)+'"'+(p===pf?' selected':'')+'>'+esc(p)+'</option>'}).join('')+'</select></label>'
+      +dLegend(stacks)+'<div class="xscroll">'+dStackChart(bk,stacks,dom,'Métrage par produit et par '+gl[g])+'</div>'
+      +'<p class="hint">Unité : '+esc(dom||'—')+(Object.keys(uq).length>1?' · les produits vendus dans une autre unité ne sont pas additionnés ici : choisis-les un par un.':'')+'</p>';
+  }
+  h+='</div>';
+  /* crédit */
+  var s3=[{name:'Crédit accordé',color:'var(--charge)',vals:aggs.map(function(a){return a.ac})},{name:'Règlements reçus',color:'var(--ok)',vals:aggs.map(function(a){return a.rg})}];
+  h+='<div class="card"><h2>Crédit accordé et reçu par '+gl[g]+'</h2>'+dLegend(s3)+'<div class="xscroll">'+dChart(bk,s3,'Crédit accordé et règlements par '+gl[g])+'</div></div>';
+  var book=state.credOps===null||state.credOps===undefined?null:creditBook();
+  if(book){
+    var due=Object.keys(book).map(function(k){return book[k]}).filter(function(b){return b.due>0}).sort(function(a,b){return b.due-a.due}),dt=0;
+    due.forEach(function(b){dt+=b.due});
+    var items=due.slice(0,7).map(function(b,i){return {name:b.name||'Client',v:b.due,color:D_PAL[i%D_PAL.length]}}),rest=0;
+    due.slice(7).forEach(function(b){rest+=b.due});
+    if(rest>0)items.push({name:'Autres clients ('+(due.length-7)+')',v:rest,color:D_OTHER});
+    h+='<div class="card"><h2>Crédit en cours par client</h2>';
+    if(!dt)h+='<p class="empty">Aucun crédit en cours.</p>';
+    else h+='<div class="ddon">'+dDonut(items,dt)+'<ul class="dlist">'+items.map(function(it){return '<li><i style="background:'+it.color+'"></i><span>'+esc(it.name)+'</span><b>'+fmt(it.v)+'</b><small>'+Math.round(it.v/dt*100)+' %</small></li>'}).join('')+'</ul></div><p class="hint" style="margin-block-start:8px">Total dû : '+fmt(dt)+' DH chez '+due.length+' client'+(due.length>1?'s':'')+'.</p>';
+    h+='</div>';
+  }
+  var ae=document.activeElement,keep=ae&&ae.id==='dProd';
+  box.innerHTML=h;
+  if(keep){var np=$('dProd');if(np)np.focus()}
+}
 function renderStats(){
+  renderDash();
   var box=$('stBox');if(!box)return;
   var p=state.stPeriod||'30',r=stRange(p);
   document.querySelectorAll('#stPeriods button').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.p===p?'true':'false')});
@@ -2874,6 +3128,7 @@ function setView(v){
   if(v==='orders'){renderOrdersView();if(store&&store.mode==='sheet'&&!state.ordRange){state.ordRange=1;store.subscribeOps(addDays(todayStr(),-60),todayStr(),function(){},onStoreErr)}}
   if(v==='prods'){if(store&&pdKey!==pdRange().s+'|'+pdRange().e)subscribeProds();else renderProds()}
   if(v==='stats'&&store&&stKey!==(state.stPeriod||'30'))subscribeStats();
+  if(v==='stats'){dLoadStaff();renderStats()}
   if(v==='mois'&&store&&mSubKey!==state.month)subscribeMonth();
   var nm={bons:'Bons',orders:'Commandes',cloture:'Clôture',mois:'Mois',clients:'Clients',stats:'Stats',prods:'Produits',stock:'Stock',fourn:'Fournisseurs',staff:'Personnel',reglages:'Réglages'};
   $('viewName').textContent=nm[v]||'';
@@ -3436,6 +3691,11 @@ function init(){
   $('payGo').addEventListener('click',confirmPayOrd);$('payCancel').addEventListener('click',closePayOrd);$('payAmt').addEventListener('input',payAdvRefresh);$('payMode').addEventListener('change',payAdvRefresh);
   $('payDlg').addEventListener('click',function(e){if(e.target===$('payDlg'))closePayOrd()});
   $('pmSave').addEventListener('click',savePmeta);
+  $('stDash').addEventListener('click',function(e){
+    var b=e.target.closest('button[data-dper]');if(b){state.dPer=b.dataset.dper;renderDash();return}
+    b=e.target.closest('button[data-dgran]');if(b){state.dGran=b.dataset.dgran;renderDash()}
+  });
+  $('stDash').addEventListener('change',function(e){if(e.target.id==='dProd'){state.dProd=e.target.value;renderDash()}});
   $('stPeriods').addEventListener('click',function(e){var b=e.target.closest('button[data-p]');if(!b)return;state.stPeriod=b.dataset.p;subscribeStats()});
   $('menuBtn').addEventListener('click',toggleMenu);
   $('skBanner').addEventListener('click',function(){setView('stock')});frWire();stWire();pvWire();
@@ -3802,6 +4062,19 @@ function init(){
       toast(m);
     }).then(function(){savingDay=false;applyPerm()});
   });
+  $('reopenBtn').addEventListener('click',function(){
+    if(!store||!store.delCloture||!state.canClose||!state.clotures[state.week])return;
+    var b=$('reopenBtn');
+    if(b.dataset.arm!=='1'){b.dataset.arm='1';b.textContent='Confirmer : rouvrir cette semaine ?';setTimeout(function(){b.dataset.arm='';renderWeekAids()},5000);return}
+    b.dataset.arm='';var wk=state.week;
+    store.delCloture(wk).then(function(){delete state.clotures[wk];renderAll();toast('Semaine rouverte : tu peux la clôturer à nouveau')}).catch(function(x){toast(failMsg(x))});
+  });
+  $('prevWeekNote').addEventListener('click',function(e){
+    if(e.target.id==='goPrevWeek'){state.userWeek=true;setWeek(prevWeekOf())}
+    else if(e.target.id==='autoPrevNow')closePrevWeek();
+  });
+  $('autoPrev').addEventListener('change',function(){try{localStorage.setItem(AUTO_KEY,$('autoPrev').checked?'1':'0')}catch(e){}toast($('autoPrev').checked?'Clôture automatique activée':'Clôture automatique désactivée')});
+  setTimeout(function(){var on=false;try{on=localStorage.getItem(AUTO_KEY)==='1'}catch(e){}if(on)closePrevWeek()},9000);
   $('copyBtn').addEventListener('click',function(){copyText(weekReport(),'reportBox')});
   $('mCopy').addEventListener('click',function(){copyText(monthReport(),'mReport')});
 
