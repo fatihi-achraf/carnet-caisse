@@ -621,6 +621,7 @@ button{cursor:pointer}
         <div class="actions"><button class="primary" id="dayClose" type="button">Clôturer la journée</button></div>
         <p class="hint" id="dayInfo"></p>
         <div id="dayCloList"></div>
+        <button class="ghost" id="reopenDay" type="button" hidden style="margin-block-start:10px;width:100%"></button>
         <p class="notice" id="cancelNote" hidden></p>
       </div>
 
@@ -1098,7 +1099,8 @@ function makeLocalStore(){
     closeDay:function(rec){
       data.clotures['day-'+rec.at]=Object.assign({},rec,{kind:'day',id:'day-'+rec.at});
       save();fire(cloL);return Promise.resolve(rec);
-    }
+    },
+    delDay:function(rec){delete data.clotures['day-'+rec.at];save();fire(cloL);return Promise.resolve()}
   };
 }
 function makeDbStore(db){
@@ -1128,7 +1130,8 @@ function makeDbStore(db){
     saveCloture:function(week,rec){return db.doc('clotures/'+week).set(rec)},
     delCloture:function(week){return db.doc('clotures/'+week).delete()},
     setFond:function(week,cents){return db.doc('clotures/fond-'+week).set({kind:'fond',week:week,fond:cents})},
-    closeDay:function(rec){return db.doc('clotures/day-'+rec.at).set(Object.assign({},rec,{kind:'day'})).then(function(){return rec})}
+    closeDay:function(rec){return db.doc('clotures/day-'+rec.at).set(Object.assign({},rec,{kind:'day'})).then(function(){return rec})},
+    delDay:function(rec){return db.doc('clotures/day-'+rec.at).delete()}
   };
 }
 /* Google Sheet (via le script Apps Script) : tout est lu avec une seule requête « list », rafraîchie toutes les 20 secondes. */
@@ -1274,6 +1277,9 @@ function makeSheetStore(cfg){
     return call('closeDay',{counted:rec.counted,date:rec.date,by:cfg.name||''}).then(function(j){
       cache.days.push(j.day);L.clo.slice().forEach(fireClo);refresh();return j.day;
     });
+  };
+  self.delDay=function(rec){
+    return call('delDay',{id:rec.id}).then(function(){cache.days=cache.days.filter(function(d){return d.id!==rec.id});L.clo.slice().forEach(fireClo);refresh()});
   };
   self.fonds=function(){return Object.assign({},cache.fonds)};
   self.products=function(){return cache.products.slice()};
@@ -1650,7 +1656,7 @@ function renderCloture(){
   var dueNow=state.credOps===null?null:totalDue(creditBook());
   $('rCredHint').textContent=(s.vCr>0?'Ventes à crédit de cette semaine : '+fmt(s.vCr)+' DH. ':'')+(dueNow==null?'':'Reste à encaisser chez tous les clients (règlements déduits) : '+fmt(dueNow)+' DH.');
   var rb=$('retraitBox'),rn=rb.children[1],rd=rb.children[2];
-  if(c.retrait==null){rb.dataset.state='none';rn.textContent=c.fond==null?'—':fmt(c.theo-c.fond)+' DH';rd.textContent='Attendu : '+(c.theo==null?'—':fmt(c.theo-c.fond)+' DH')+' à retirer. Écris le cash compté pour confirmer.'}
+  if(c.retrait==null){rb.dataset.state='none';rn.textContent=c.fond==null?'—':fmtS(c.theo-c.fond)+' DH';rd.textContent='Attendu : '+(c.theo==null?'—':fmtS(c.theo-c.fond)+' DH')+' à retirer. Écris le cash compté pour confirmer.'}
   else if(c.retrait>=0){rb.dataset.state='retrait';rn.textContent=fmt(c.retrait)+' DH';rd.textContent='Retire ce montant du tiroir. Il reste '+fmt(c.fond)+' DH comme fond de départ.'}
   else{rb.dataset.state='manque';rn.textContent='Il manque '+fmt(c.retrait)+' DH';rd.textContent='Le tiroir contient moins que le fond de départ.'}
   $('rEsp').textContent=fmtS(c.esp)+' DH';
@@ -1661,6 +1667,7 @@ function renderCloture(){
     var t=new Date(d.at);
     return '<li><span><b>'+dShort(d.date)+'</b> · '+pad(t.getHours())+':'+pad(t.getMinutes())+' · '+esc(byName(d.by))+'<small>compté '+fmt(d.counted)+' · écart '+(d.ecart?fmtS(d.ecart):'0,00')+'</small></span><b>retiré '+fmtS(d.retire)+'</b></li>';
   }).join('')+'</ul>':'';
+  var rdb=$('reopenDay');if(rdb){rdb.hidden=!(state.canClose&&ld&&store&&store.delDay);if(ld&&rdb.dataset.arm!=='1')rdb.textContent='Rouvrir la clôture de journée du '+dShort(ld.date)}
   var ch=$('changedNote');
   if(rec&&state.ops&&(rec.ca!==s.v||rec.charges!==s.c||(rec.caReel!=null&&rec.caReel!==s.real))){
     ch.hidden=false;ch.textContent='Des bons ont changé depuis la clôture (CA réel enregistré '+fmt(rec.caReel!=null?rec.caReel:rec.ca)+', maintenant '+fmt(s.real)+'). Compte à nouveau puis mets à jour la clôture.';
@@ -4061,6 +4068,18 @@ function init(){
       var m=(x&&x.code==='action')?'Ton script Google n’est pas à jour : remplace Code.gs, puis Déployer, Gérer les déploiements, Nouvelle version.':((x&&x.code==='nofond')?'Le fond de départ de la semaine n’est pas fixé : enregistre-le d’abord.':failMsg(x));
       toast(m);
     }).then(function(){savingDay=false;applyPerm()});
+  });
+  $('reopenDay').addEventListener('click',function(){
+    var ld=lastDay(),b=$('reopenDay');
+    if(!store||!store.delDay||!state.canClose||!ld)return;
+    if(b.dataset.arm!=='1'){b.dataset.arm='1';b.textContent='Confirmer : rouvrir la clôture du '+dShort(ld.date)+' ?';setTimeout(function(){b.dataset.arm='';renderCloture()},6000);return}
+    b.dataset.arm='';b.disabled=true;
+    store.delDay(ld).then(function(){
+      state.days=(state.days||[]).filter(function(d){return d.at!==ld.at});
+      var dd=document.getElementById('date');if(dd){delete dd.dataset.touched;dd.value=workDate();dd.max=workDate()}
+      renderAll();
+      showPop('Journée rouverte ✓','Ajoute le bon oublié ou corrige-le, puis recompte le tiroir et clôture à nouveau.');
+    }).catch(function(x){toast((x&&x.code==='notlast')?'Seule la dernière clôture de journée peut être rouverte.':((x&&x.code==='action')?'Ton script Google n’est pas à jour : remplace Code.gs puis redéploie.':failMsg(x)))}).then(function(){b.disabled=false;renderCloture()});
   });
   $('reopenBtn').addEventListener('click',function(){
     if(!store||!store.delCloture||!state.canClose||!state.clotures[state.week])return;
