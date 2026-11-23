@@ -1326,6 +1326,13 @@ function weekDayRecs(){var ws=state.week,we=addDays(ws,6);return dayRecs().filte
 function cycleAt(){var m=0;weekDayRecs().forEach(function(d){if((d.at||0)>m)m=d.at});return m}
 function cycleOps(){var at=cycleAt();return (state.ops||[]).filter(function(o){return (o.ts||0)>at})}
 function isCurrent(){return state.week===weekStart(workDate())}
+/* clôture de journée possible : semaine en cours, ou semaine passée non clôturée avec des jours encore ouverts (ex. samedi + dimanche oubliés) */
+function dayCloseDate(){
+  if(isCurrent())return workDate();
+  var we=addDays(state.week,6),l=lastDay();
+  if(state.week<weekStart(workDate())&&we<=todayStr()&&!state.clotures[state.week]&&(!l||l.date<we))return we;
+  return null;
+}
 function summarize(ops,start,n){
   var r={v:0,c:0,vEsp:0,cEsp:0,vCr:0,rg:0,rgEsp:0,pend:0,nv:0,nc:0,nrg:0,cancelled:0,byDay:{},byMode:{}},i;
   ALL_KEYS.forEach(function(k){r.byMode[k]={v:0,c:0}});
@@ -1438,7 +1445,7 @@ function applyPerm(){
   $('saveBtn').disabled=!can||busy;
   ['fond','compte','note'].forEach(function(id){$(id).disabled=!close});
   $('closeBtn').disabled=!close||savingClo;
-  $('dayClose').disabled=!close||savingDay||!isCurrent();
+  $('dayClose').disabled=!close||savingDay||!dayCloseDate();
   document.querySelectorAll('input[name=type],input[name=mode]').forEach(function(r){r.disabled=!can});
   document.querySelectorAll('.chip').forEach(function(c){c.disabled=!can});
   ['importText','importCheck','importGo'].forEach(function(id){$(id).disabled=!can});
@@ -1662,7 +1669,7 @@ function renderCloture(){
   $('rEsp').textContent=fmtS(c.esp)+' DH';
   $('rRetRow').hidden=!c.days.length;$('rRet').textContent='− '+fmt(c.retire);
   var ld=lastDay(),wd=workDate();
-  $('dayInfo').textContent='Journée en cours : '+dShort(wd)+' · Après la clôture, les nouveaux bons comptent pour le jour suivant et la caisse repart à zéro avec le même fond.'+(ld?' Dernière clôture : '+dShort(ld.date)+' à '+(function(t){return pad(t.getHours())+':'+pad(t.getMinutes())})(new Date(ld.at))+'.':'');
+  var dcd=dayCloseDate();$('dayInfo').textContent=(!isCurrent()&&dcd?'Jours restants de cette semaine : une seule clôture jusqu’au '+dShort(dcd)+' (samedi, dimanche… cumulés). Puis tu pourras clôturer la semaine.':'Journée en cours : '+dShort(wd)+' · Après la clôture, les nouveaux bons comptent pour le jour suivant et la caisse repart à zéro avec le même fond.')+(ld?' Dernière clôture : '+dShort(ld.date)+' à '+(function(t){return pad(t.getHours())+':'+pad(t.getMinutes())})(new Date(ld.at))+'.':'');
   $('dayCloList').innerHTML=c.days.length?'<ul class="dayclo">'+c.days.slice().reverse().map(function(d){
     var t=new Date(d.at);
     return '<li><span><b>'+dShort(d.date)+'</b> · '+pad(t.getHours())+':'+pad(t.getMinutes())+' · '+esc(byName(d.by))+'<small>compté '+fmt(d.counted)+' · écart '+(d.ecart?fmtS(d.ecart):'0,00')+'</small></span><b>retiré '+fmtS(d.retire)+'</b></li>';
@@ -4052,18 +4059,19 @@ function init(){
 
   $('dayClose').addEventListener('click',function(){
     if(!store||!state.canClose||savingDay||state.ops===null)return;
-    if(!isCurrent()){toast('La clôture de journée se fait sur la semaine en cours.');return}
+    var cd=dayCloseDate();
+    if(!cd){toast(state.clotures[state.week]?'Cette semaine est clôturée : rouvre-la d’abord, puis clôture les jours restants.':'Cette journée est déjà clôturée.');return}
     var c=calc();
     if(c.fond==null){toast('Le fond de départ n’est pas un montant valide.');$('fond').focus();return}
     if(c.compte==null){toast('Écris le cash compté dans le tiroir.');$('compte').focus();return}
-    var at=Date.now(),rec={kind:'day',date:workDate(),at:at,by:state.myName||'Propriétaire',counted:c.compte,expected:c.theo,fond:c.fond,ecart:c.ecart,retire:c.retrait,vEsp:c.cs.vEsp,rgEsp:c.cs.rgEsp,cEsp:c.cs.cEsp};
+    var at=Date.now(),rec={kind:'day',date:cd,at:at,by:state.myName||'Propriétaire',counted:c.compte,expected:c.theo,fond:c.fond,ecart:c.ecart,retire:c.retrait,vEsp:c.cs.vEsp,rgEsp:c.cs.rgEsp,cEsp:c.cs.cEsp};
     savingDay=true;applyPerm();
     store.closeDay(rec).then(function(d){
       var r=d||rec;
       $('compte').value='';state.dirty=false;
       var dd=document.getElementById('date');if(dd){delete dd.dataset.touched;dd.value=workDate();dd.max=workDate()}
       renderCloture();
-      showPop('Journée clôturée ✓','Retire '+fmtS(r.retire)+' DH du tiroir et laisse '+fmt(r.fond)+' DH. Les prochains bons comptent pour le '+dShort(workDate())+'.');
+      showPop('Journée clôturée ✓','Retire '+fmtS(r.retire)+' DH du tiroir et laisse '+fmt(r.fond)+' DH. Les prochains bons comptent pour le '+dShort(workDate())+'.');if(state.week!==weekStart(workDate()))setTimeout(function(){toast('Tu peux maintenant clôturer la semaine.')},2600);
     }).catch(function(x){
       var m=(x&&x.code==='action')?'Ton script Google n’est pas à jour : remplace Code.gs, puis Déployer, Gérer les déploiements, Nouvelle version.':((x&&x.code==='nofond')?'Le fond de départ de la semaine n’est pas fixé : enregistre-le d’abord.':failMsg(x));
       toast(m);
