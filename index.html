@@ -653,6 +653,7 @@ button{cursor:pointer}
         <p class="hint" id="cofHint"></p>
         <div id="cofForm" style="display:flex;flex-direction:column;gap:8px;margin-block-start:8px">
           <label class="field"><span>Mouvement</span><select id="cofType"><option value="start">Solde de départ du coffre</option><option value="in">Entrée (argent ajouté)</option><option value="out">Sortie (argent retiré)</option></select></label>
+          <label class="field" id="cofDestF" hidden><span>Où va cet argent ?</span><select id="cofDest"><option value="">Autre sortie (dépense, retrait…)</option><option value="achraf">Versé sur le compte Achraf</option><option value="mohcine">Versé sur le compte Mohcine</option></select></label>
           <label class="field"><span>Montant</span><div class="money"><input id="cofAmt" inputmode="decimal" autocomplete="off" placeholder="0,00"><i>DH</i></div></label>
           <label class="field"><span>Détail (facultatif)</span><input id="cofLbl" maxlength="80" autocomplete="off"></label>
           <p class="err" id="cofErr" role="alert" hidden></p>
@@ -1260,7 +1261,7 @@ function makeSheetStore(cfg){
   self.subscribeCredit=function(cb){return sub(L.cr,fireCr,{cb:cb})};
   self.subscribeCoffre=function(cb){return sub(L.cof,fireCof,{cb:cb})};
   self.addCoffre=function(rec){
-    return call('addCoffre',{cents:rec.cents,t:rec.t,label:rec.label,date:rec.date,by:cfg.name||''}).then(function(j){
+    return call('addCoffre',{cents:rec.cents,t:rec.t,label:rec.label,date:rec.date,bank:rec.bank||'',by:cfg.name||''}).then(function(j){
       cache.coffre.push(j.rec);L.clo.slice().forEach(fireClo);refresh();
     });
   };
@@ -1509,7 +1510,7 @@ function applyPerm(){
 }
 function renderHeader(){
   $('wkLabel').textContent=rangeLabel(state.week);
-  $('wkNum').textContent='Semaine '+isoWeek(state.week)+(isCurrent()?' · en cours':'')+' · v68';
+  $('wkNum').textContent='Semaine '+isoWeek(state.week)+(isCurrent()?' · en cours':'')+' · v70';
   $('wkNext').disabled=isCurrent();
   $('wkToday').hidden=isCurrent();
 }
@@ -1642,7 +1643,7 @@ function renderCoffre(){
   var lbl={start:'Solde de départ',in:'Entrée',out:'Sortie'};
   $('cofList').innerHTML=c.mv.length?'<ul class="dayclo">'+c.mv.slice().reverse().map(function(m){
     var t=new Date(m.at);
-    return '<li><span><b>'+lbl[m.t]+'</b> · '+dShort(m.date)+' · '+pad(t.getHours())+':'+pad(t.getMinutes())+(m.label?'<small>'+esc(m.label)+'</small>':'')+'</span><b>'+(m.t==='out'?'− ':'')+fmt(m.cents)+(state.canClose?' <button type="button" class="mini" data-cofdel="'+esc(m.id)+'">Supprimer</button>':'')+'</b></li>';
+    return '<li><span><b>'+lbl[m.t]+'</b> · '+dShort(m.date)+' · '+pad(t.getHours())+':'+pad(t.getMinutes())+(m.bank?'<small>→ versé sur le compte '+esc(BK_NAME[m.bank]||m.bank)+'</small>':'')+(m.label?'<small>'+esc(m.label)+'</small>':'')+'</span><b>'+(m.t==='out'?'− ':'')+fmt(m.cents)+(state.canClose?' <button type="button" class="mini" data-cofdel="'+esc(m.id)+'">Supprimer</button>':'')+'</b></li>';
   }).join('')+'</ul>':'';
 }
 var autoBusy=false,AUTO_KEY='carnet-caisse-autoprev';
@@ -3179,7 +3180,7 @@ function stOne(id){return ((state.staff&&state.staff.staff)||[]).find(function(s
 /* période par défaut : la plus ancienne (depuis son premier salaire) qui n'est pas encore entièrement payée */
 function stDefPeriod(s){
   var wk=s.freq==='semaine',cur=wk?weekStart(todayStr()):todayStr().slice(0,7),ks=[];
-  ((state.staff&&state.staff.pays)||[]).forEach(function(q){if(q.st===s.id&&q.k==='salaire'&&!q.x&&q.mo)ks.push(q.mo)});
+  ((state.staff&&state.staff.pays)||[]).forEach(function(q){if(q.st===s.id&&q.k==='salaire'&&!q.x&&q.mo&&String(q.mo).length===(wk?10:7))ks.push(q.mo)});
   if(!ks.length||!(s.salary>0))return cur;
   ks.sort();var k=ks[0],g=0;if(k>=cur)return cur;
   while(k<cur&&g++<400){if(stPaidMonth(s.id,k)<s.salary)return k;k=wk?addDays(k,7):stAddMonth(k,1)}
@@ -3220,7 +3221,8 @@ function renderStaff(){
       +'<small>'+dShort(p.d)+(p.m?' · '+esc(ST_MODES[p.m]||p.m):'')+(isS&&p.ded>0?' · dont avance déduite '+fmt(p.ded)+' DH':'')+(p.n?' · '+esc(p.n):'')+(p.x?' · Annulé':'')+'</small>'
       +(p.x?'':'<div style="margin-block-start:6px;display:flex;gap:14px;flex-wrap:wrap">'+(isS?'<button type="button" class="mini" data-st-mv="'+esc(p.id)+'" data-mo="'+esc(p.mo)+'">Changer '+(wk?'la semaine':'le mois')+'</button>':'')+'<button type="button" class="mini'+(state.stArm===p.id?' arm':'')+'" data-st-x="'+esc(p.id)+'">'+(state.stArm===p.id?'Confirmer l’annulation ?':'Annuler')+'</button></div>')+'</div>';
   }).join(''):'<p class="muted" style="margin-block-start:12px">Aucun versement pour l’instant.</p>';
-  h+='<details style="margin-block-start:14px"><summary>Nom, poste, salaire, téléphone</summary><div class="field" style="gap:8px;margin-block-start:8px"><input id="stEName" maxlength="60" autocomplete="off" value="'+esc(sel.name)+'" aria-label="Nom"><input id="stERole" maxlength="40" autocomplete="off" placeholder="Poste" value="'+esc(sel.role||'')+'" aria-label="Poste"><input id="stESal" inputmode="decimal" autocomplete="off" placeholder="Salaire (DH) par '+(wk?'semaine':'mois')+'" value="'+esc(sel.salary?toInput(sel.salary):'')+'" aria-label="Salaire"><select id="stEFreq" aria-label="Paiement"><option value="mois"'+(wk?'':' selected')+'>Payé chaque mois</option><option value="semaine"'+(wk?' selected':'')+'>Payé chaque semaine (samedi)</option></select><input id="stEPhone" inputmode="tel" maxlength="25" autocomplete="off" placeholder="Téléphone" value="'+esc(sel.phone||'')+'" aria-label="Téléphone"><input id="stENote" maxlength="120" autocomplete="off" placeholder="Note" value="'+esc(sel.note||'')+'" aria-label="Note"><div class="acts" style="display:flex;gap:8px;flex-wrap:wrap"><button class="ghost" type="button" data-st-save="'+esc(sel.id)+'">Enregistrer</button><button class="mini'+(state.stArm===('arch'+sel.id)?' arm':'')+'" type="button" data-st-arch="'+esc(sel.id)+'">'+(state.stArm===('arch'+sel.id)?'Confirmer ?':'Archiver')+'</button></div></div></details>';
+  h+='<details style="margin-block-start:14px"><summary>Nom, poste, salaire, téléphone</summary><div class="field" style="gap:8px;margin-block-start:8px"><input id="stEName" maxlength="60" autocomplete="off" value="'+esc(sel.name)+'" aria-label="Nom"><input id="stERole" maxlength="40" autocomplete="off" placeholder="Poste" value="'+esc(sel.role||'')+'" aria-label="Poste"><input id="stESal" inputmode="decimal" autocomplete="off" placeholder="Salaire (DH) par '+(wk?'semaine':'mois')+'" value="'+esc(sel.salary?toInput(sel.salary):'')+'" aria-label="Salaire"><select id="stEFreq" aria-label="Paiement"><option value="mois"'+(wk?'':' selected')+'>Payé chaque mois</option><option value="semaine"'+(wk?' selected':'')+'>Payé chaque semaine (samedi)</option></select><input id="stEPhone" inputmode="tel" maxlength="25" autocomplete="off" placeholder="Téléphone" value="'+esc(sel.phone||'')+'" aria-label="Téléphone"><input id="stENote" maxlength="120" autocomplete="off" placeholder="Note" value="'+esc(sel.note||'')+'" aria-label="Note"><div class="acts" style="display:flex;gap:8px;flex-wrap:wrap"><button class="ghost" type="button" data-st-save="'+esc(sel.id)+'">Enregistrer</button></div></div></details>'
+    +'<div style="margin-block-start:18px;padding-block-start:12px;border-block-start:1px dashed var(--line,#ccc)"><button class="mini'+(state.stArm===('arch'+sel.id)?' arm':'')+'" type="button" data-st-arch="'+esc(sel.id)+'" style="color:var(--charge)">'+(state.stArm===('arch'+sel.id)?'Confirmer la suppression ?':'Supprimer cette personne')+'</button><p class="hint" style="margin:6px 0 0">Elle disparaît de la liste du personnel. Ses versements passés restent dans les statistiques et dans les clôtures.'+(sel.adv>0?' <b>Attention : elle a une avance en cours de '+fmt(sel.adv)+' DH, non récupérée.</b>':'')+'</p></div>';
   card.innerHTML=h;
 }
 var stSalId=null,stAdvId=null;
@@ -3263,7 +3265,7 @@ function stWire(){
     var arm=function(id,run){if(state.stArm!==id){state.stArm=id;clearTimeout(state.stArmT);state.stArmT=setTimeout(function(){state.stArm=null;renderStaff()},4000);renderStaff();return}state.stArm=null;run()};
     if((b=e.target.closest('[data-st-x]'))){var ix=b.dataset.stX;arm(ix,function(){stRun(store.stockCall('cancelSpay',{id:ix}),'Annulé (charge de caisse retirée)')});return}
     if((b=e.target.closest('[data-st-save]'))){var sal=$('stESal').value.trim()===''?0:parseMoney($('stESal').value);if(sal==null){toast('Salaire invalide');return}stRun(store.stockCall('saveStaff',{id:b.dataset.stSave,name:$('stEName').value,role:$('stERole').value,salary:sal,freq:$('stEFreq').value,phone:$('stEPhone').value,note:$('stENote').value}),'Enregistré');return}
-    if((b=e.target.closest('[data-st-arch]'))){var ar=b.dataset.stArch;arm('arch'+ar,function(){var s=stOne(ar);stRun(store.stockCall('saveStaff',{id:ar,name:s.name,role:s.role,salary:s.salary,freq:s.freq,phone:s.phone,note:s.note,archived:true}),'Archivé',null,function(){state.stSel=null;renderStaff()})});return}
+    if((b=e.target.closest('[data-st-arch]'))){var ar=b.dataset.stArch;arm('arch'+ar,function(){var s=stOne(ar);stRun(store.stockCall('saveStaff',{id:ar,name:s.name,role:s.role,salary:s.salary,freq:s.freq,phone:s.phone,note:s.note,archived:true}),'Personne supprimée',null,function(){state.stSel=null;renderStaff()})});return}
   });
   $('stNAdd').addEventListener('click',function(){
     var er=$('stNErr');er.hidden=true;var name=$('stNName').value.replace(/\s+/g,' ').trim(),sal=$('stNSal').value.trim()===''?0:parseMoney($('stNSal').value);
@@ -3389,7 +3391,7 @@ function invWire(){
   });
 }
 /* ---------- banque : comptes Achraf (caisse) et Mohcine (Carnet Vente quick), soldes calculés depuis les virements ---------- */
-var BK_NAME={achraf:'Achraf',mohcine:'Mohcine'},BK_TYPE={vente:'Vente',reglement:'Règlement',charge:'Charge',adj:'Ajustement'};
+var BK_NAME={achraf:'Achraf',mohcine:'Mohcine'},BK_TYPE={vente:'Vente',reglement:'Règlement',charge:'Charge',adj:'Ajustement',depot:'Versement'};
 function bkLoad(){
   if(!frOK()){renderBank();return}
   store.stockCall('bankSnap',{}).then(function(j){state.bank=j;state.bkErr=null;renderBank()},function(x){state.bkErr=frFail(x);renderBank()});
@@ -4447,6 +4449,7 @@ function init(){
   $('copyBtn').addEventListener('click',function(){copyText(weekReport(),'reportBox')});
   $('mCopy').addEventListener('click',function(){copyText(monthReport(),'mReport')});
 
+  $('cofType').addEventListener('change',function(){var o=$('cofType').value==='out';$('cofDestF').hidden=!o;if(!o)$('cofDest').value=''});
   $('cofAdd').addEventListener('click',function(){
     if(!store||!store.addCoffre||!state.canClose)return;
     var er=$('cofErr'),t=$('cofType').value,c=parseMoney($('cofAmt').value);
@@ -4454,8 +4457,9 @@ function init(){
     er.hidden=true;
     if(c==null||c<=0||c>100000000000){err('Écris un montant supérieur à zéro.');return}
     var at=Date.now(),rec={t:t,cents:c,label:$('cofLbl').value.trim().slice(0,80),date:todayStr(),at:at,by:state.myName||'Propriétaire'};
+    if(t==='out'&&$('cofDest').value)rec.bank=$('cofDest').value;
     $('cofAdd').disabled=true;
-    store.addCoffre(rec).then(function(){$('cofAmt').value='';$('cofLbl').value='';showPop('Coffre mis à jour ✓',fmt(c)+' DH · '+({start:'solde de départ',in:'entrée',out:'sortie'})[t])}).catch(function(x){err(failMsg(x))}).then(function(){$('cofAdd').disabled=false});
+    store.addCoffre(rec).then(function(){$('cofAmt').value='';$('cofLbl').value='';$('cofDest').value='';if(rec.bank)state.bank=null;showPop('Coffre mis à jour ✓',fmt(c)+' DH · '+(rec.bank?'versé sur le compte '+BK_NAME[rec.bank]:({start:'solde de départ',in:'entrée',out:'sortie'})[t]))}).catch(function(x){err(failMsg(x))}).then(function(){$('cofAdd').disabled=false});
   });
   $('cofList').addEventListener('click',function(e){
     var b=e.target.closest('[data-cofdel]');if(!b||!store||!state.canClose)return;
